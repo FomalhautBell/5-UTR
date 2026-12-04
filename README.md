@@ -14,7 +14,9 @@
 
 标签：`RNA_label`（按 RNA 表达量 high/low）、`RNA_DNA_label`（按 RNA/DNA 比值，即"每个 DNA 模板产出多少 RNA"）、
 `RNA_DNA_reference = RNA_mean_CPM / DNA_mean_CPM`（连续值，852 行有值）。
-列说明见 [data/README.md](data/README.md)。
+列说明见 [data/README.md](data/README.md)，与黄思雨工作汇报（2026-12-03）的逐项核对见
+[results/data_provenance.md](results/data_provenance.md)：确认是**6000 小库**（检出数 1,309 vs 汇报 1,311，
+DNA 三样本共同检出 423 vs 423），不是 48000 大库。
 
 ## 方法
 
@@ -88,6 +90,9 @@ $PY scripts/06_summarize.py bench_results.csv
    （5839 个是单例，最大簇 5 条）。也就是说不存在同源泄漏；若将来加入同源序列，这个分组才会起作用。
 3. bf16 前向在不同 batch 形状下归约顺序不同，重跑单条与批量结果有 1–2% 的相对差异（mean cos 0.986–0.9999）。
 4. 没做反向互补平均、没加 BOS。
+5. **连续标签的可靠性上限只有 ~0.24**：RNA/DNA 比值的重复间 Spearman 仅 0.135（rep2 vs rep3），
+   Spearman-Brown 校正 0.238。基准里最好的回归 r=0.20 已经贴到天花板；要提升得先改进测量（更多重复/更深测序），
+   而不是换模型。详见 [results/data_provenance.md](results/data_provenance.md)。
 
 ## 环境
 
