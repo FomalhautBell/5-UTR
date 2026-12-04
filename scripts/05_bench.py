@@ -101,12 +101,14 @@ def make_task(df, task):
 
 def run_cfg(cfg):
     layer, species, task, feature, lname, seed = cfg
-    df = DF[DF.source == species].reset_index(drop=True)
+    sp_mask = (DF.source == species).values
+    df = DF.loc[sp_mask].reset_index(drop=True)
     y, mask = make_task(df, task)
     if mask.sum() < 40:
         return None
     sub = df[mask]
-    rows = np.where(mask)[0]
+    # Use global row indices into DF / embeddings / features (not species-local reset indices).
+    rows = np.where(sp_mask)[0][mask]
     X = load_features(layer, feature, rows)
     groups = sub.ani_group.values
     cls = task.startswith("cls")
