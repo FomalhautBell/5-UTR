@@ -92,6 +92,8 @@ $PY scripts/06_summarize.py bench_results.csv
 
 1. **不要用 28 层**：该 checkpoint 后段层有 massive activations（28 层 mean_abs ≈ 195，26 层 0.26），
    协方差 trace 2×10⁸、top-1 特征值占 88%，池化会被少数通道主导。24/26 层是干净的。
+   28 层的数组（`cov_basis` 5.1 GB 等）已于 2026-12-04 删除，只保留 QC 里的统计数字；
+   `extract_meta.json` 的 `layers` 现在是 `["blocks.24", "blocks.26"]`。
 2. 这里的"90% ANI 5 折"实际上接近随机 5 折：5997 条序列在 90% 一致性下切成 5910 个连通分量
    （5839 个是单例，最大簇 5 条）。也就是说不存在同源泄漏；若将来加入同源序列，这个分组才会起作用。
 3. bf16 前向在不同 batch 形状下归约顺序不同，重跑单条与批量结果有 1–2% 的相对差异（mean cos 0.986–0.9999）。
