@@ -1,0 +1,17 @@
+{
+  "k": 64,
+  "ani_threshold": 0.9,
+  "n_groups": 5910,
+  "layers": [
+    "blocks_24",
+    "blocks_26"
+  ],
+  "blocks_24": {
+    "pca_trace_fraction": 0.99764,
+    "ec_trace": 12257.791015625
+  },
+  "blocks_26": {
+    "pca_trace_fraction": 0.99345,
+    "ec_trace": 12394.576171875
+  }
+}

@@ -1,0 +1,95 @@
+# 5-UTR
+
+用 **Evo2-7B-262k** 的中间层表征预测植物 / 植物病毒 5'UTR 的 RNA 输出效率。
+本仓库是目前跑通的「嵌入提取 → 协方差池化 → 简单学习器基准」一条线，数据本身不公开。
+
+## 数据
+
+两套 5'UTR 文库的原始计数（RNA-seq ×3 + DNA-seq ×3），每条 108 nt、纯 ACGT：
+
+| 库 | 行数 | source |
+|---|---|---|
+| 病毒 | 3715 | `viral` |
+| 烟草 | 2282 | `tobacco` |
+
+标签：`RNA_label`（按 RNA 表达量 high/low）、`RNA_DNA_label`（按 RNA/DNA 比值，即"每个 DNA 模板产出多少 RNA"）、
+`RNA_DNA_reference = RNA_mean_CPM / DNA_mean_CPM`（连续值，852 行有值）。
+列说明见 [data/README.md](data/README.md)。
+
+## 方法
+
+1. **嵌入**：Evo2-7B-262k（`/data/tangchuqi/2604MICRO/Evo2-7B-262k/evo2_7b_262k.pt`），字符级 tokenizer，
+   不加 BOS，序列 108 tokens；取 `blocks.24` / `blocks.26` 的残差流（block 输出、final norm 之前）。
+2. **池化**（每条序列、每层）：
+   - `mean`：`X.mean(0)`，4096 维
+   - `cov`：二阶矩 `C = XᵀX/T`（Goodfire 2026 的 covariance-based sequence pooling，不减均值）。
+     4096² 太大，存**精确低秩因子** `C = V diag(λ) Vᵀ`（T=108 ⇒ rank ≤ 108，无损），
+     总大小 16 GB 而不是 1.2 TB。
+3. **协方差特征压缩**（本仓库的基准变量）：
+   - `covpca`：P = E[C] 的前 64 个特征向量（无监督，占到 E[C] trace 的 99.8% / 99.3%），特征 = `triu(PᵀCP)`，2080 维
+   - `covrp`：P = 固定随机高斯投影（无监督对照），2080 维
+   - `covpls`：在 `covpca` 上做 PLS(20)，**每个 fold 内**用训练标签拟合（有监督对照）
+4. **验证**：5 折 CV，分组 = 90% 核酸一致性（ANI）连通分量（分类用 StratifiedGroupKFold，回归用 GroupKFold）。
+
+## 结果
+
+完整表见 [results/summary.md](results/summary.md)，原始行见 [results/bench_results.csv](results/bench_results.csv)。
+指标为 5 折均值 ± 标准差（分类 AUC / 回归 Pearson r）。
+
+### 主结果：病毒库 `cls_rna`（positive vs negative，n=436）
+
+| 层 | 特征 | ridge | knn | mlp | lgbm | xgb | rf |
+|---|---|---|---|---|---|---|---|
+| 24 | mean | 0.858 | 0.672 | 0.777 | 0.783 | 0.795 | 0.751 |
+| 24 | covpca | **0.921** | 0.904 | 0.896 | 0.909 | 0.910 | 0.912 |
+| 24 | covrp | 0.913 | 0.893 | 0.897 | 0.887 | 0.888 | 0.882 |
+| 24 | covpls | 0.924 | 0.913 | 0.863 | 0.911 | 0.916 | 0.908 |
+| 26 | mean | 0.814 | 0.632 | 0.718 | 0.726 | 0.734 | 0.719 |
+| 26 | covpca | 0.920 | 0.888 | 0.880 | **0.927** | 0.916 | 0.917 |
+| 26 | covrp | 0.904 | 0.899 | 0.902 | 0.892 | 0.895 | 0.892 |
+| 26 | covpls | 0.930 | 0.898 | 0.865 | 0.912 | 0.917 | 0.915 |
+
+要点：
+
+- **协方差池化 > 均值池化**（病毒 cls_rna）：+0.06～0.10 AUC，而且对学习器不敏感（六种都在 0.88–0.93），
+  均值池化则在 0.63–0.86 之间大幅波动。这是目前最干净的一条结论。
+- **有监督（PLS）没有比无监督（PCA）更好**：0.92 vs 0.92 量级，差在噪声内。
+  可学习量少、样本少的情况下，标签没带来额外信息。
+- **随机投影就已经很强**（0.88–0.91），说明这一层里"二阶结构"本身有信号，不是 PCA 挑出来的。
+- **RNA/DNA 比值（reg_ratio）几乎预测不了**：最好的 r 只有 0.20（病毒 rf）、0.16（烟草），
+  比 RNA 表达量分类弱得多，与这批数据的重复相关性（RNA-seq 样本间 0.42–0.50）也一致。
+- **烟草库 cls_rna 在 0.4–0.52 徘徊**（等于瞎猜甚至反着），只有 `cls_ratio` 到 0.63–0.68。
+  两个物种的可预测程度差很远，后面建模要分开对待。
+
+### 其它任务
+
+见 [results/summary.md](results/summary.md)：`cls_ratio`（病毒 0.55–0.65，烟草 0.50–0.68）、
+`reg_ratio`（r 全部 ≤ 0.21）。
+
+## 复现
+
+```bash
+cd /data/tangchuqi/261204huangsiyu
+PY=/data/tangchuqi/miniconda3/envs/Evo2/bin/python
+
+$PY scripts/01_extract_embeddings.py --tsv data/viral_5UTR_counts.tsv data/tobacco_5UTR_counts.tsv \
+      --out embeddings --batch-size 8          # ~10 min，峰值显存 ~14 GB
+$PY scripts/02_qc_embeddings.py embeddings
+$PY scripts/04_features.py embeddings          # E[C] + PCA/随机基 + 90% ANI 分组
+$PY scripts/05_bench.py --workers 16 --out bench_results.csv
+$PY scripts/06_summarize.py bench_results.csv
+```
+
+## 注意
+
+1. **不要用 28 层**：该 checkpoint 后段层有 massive activations（28 层 mean_abs ≈ 195，26 层 0.26），
+   协方差 trace 2×10⁸、top-1 特征值占 88%，池化会被少数通道主导。24/26 层是干净的。
+2. 这里的"90% ANI 5 折"实际上接近随机 5 折：5997 条序列在 90% 一致性下切成 5910 个连通分量
+   （5839 个是单例，最大簇 5 条）。也就是说不存在同源泄漏；若将来加入同源序列，这个分组才会起作用。
+3. bf16 前向在不同 batch 形状下归约顺序不同，重跑单条与批量结果有 1–2% 的相对差异（mean cos 0.986–0.9999）。
+4. 没做反向互补平均、没加 BOS。
+
+## 环境
+
+`conda env Evo2`（python 3.11 / torch 2.6+cu124 / evo2 0.5.5 / sklearn 1.8 / lightgbm 4.7 / xgboost 3.2），
+单卡 RTX 6000 Ada 46 GB。提取脚本支持断点续跑。

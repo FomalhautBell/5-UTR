@@ -1,0 +1,8 @@
+# heavy artefacts stay on the server
+*.npy
+*.npz
+embeddings/
+features/
+*.pt
+__pycache__/
+.DS_Store

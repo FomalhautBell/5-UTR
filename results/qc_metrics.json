@@ -1,0 +1,58 @@
+{
+  "blocks.24": {
+    "mean_norm_median": 9.396674156188965,
+    "cov_trace_median": 12264.4423828125,
+    "top1_share_median": 0.9443954825401306,
+    "nan": 0,
+    "viral_vs_tobacco_auc": 0.8967,
+    "probe_mean": {
+      "pearson_r": 0.1402,
+      "alpha": 10000,
+      "rmse": 0.4919
+    },
+    "probe_cov": {
+      "pearson_r": 0.1292,
+      "alpha": 1000,
+      "rmse": 0.4895
+    }
+  },
+  "blocks.26": {
+    "mean_norm_median": 12.750468254089355,
+    "cov_trace_median": 12398.1689453125,
+    "top1_share_median": 0.9339760541915894,
+    "nan": 0,
+    "viral_vs_tobacco_auc": 0.9008,
+    "probe_mean": {
+      "pearson_r": 0.1435,
+      "alpha": 10000,
+      "rmse": 0.4915
+    },
+    "probe_cov": {
+      "pearson_r": 0.1149,
+      "alpha": 1000,
+      "rmse": 0.4934
+    }
+  },
+  "blocks.28": {
+    "mean_norm_median": 13010.4052734375,
+    "cov_trace_median": 224877104.0,
+    "top1_share_median": 0.8842384815216064,
+    "nan": 0,
+    "viral_vs_tobacco_auc": 0.8915,
+    "probe_mean": {
+      "pearson_r": 0.1795,
+      "alpha": 10000,
+      "rmse": 0.4847
+    },
+    "probe_cov": {
+      "pearson_r": 0.1734,
+      "alpha": 10000,
+      "rmse": 0.4846
+    }
+  },
+  "baseline_gc": {
+    "pearson_r": 0.0495,
+    "alpha": 10000,
+    "rmse": 0.492
+  }
+}
