@@ -100,14 +100,14 @@ def make_task(df, task):
 
 
 def run_cfg(cfg):
-    layer, species, task, feature, lname, seed = cfg
+    layer, species, task, feature, lname, seed, pls_k = cfg
     sp_mask = (DF.source == species).values
     df = DF.loc[sp_mask].reset_index(drop=True)
     y, mask = make_task(df, task)
     if mask.sum() < 40:
         return None
     sub = df[mask]
-    # Use global row indices into DF / embeddings / features (not species-local reset indices).
+    # global row indices into DF / embeddings / features (not species-local indices)
     rows = np.where(sp_mask)[0][mask]
     X = load_features(layer, feature, rows)
     groups = sub.ani_group.values
@@ -123,10 +123,13 @@ def run_cfg(cfg):
         Xtr, Xte = X[tr].astype(np.float32), X[te].astype(np.float32)
         ytr, yte = y[tr], y[te]
         if feature == "covpls":
-            ncomp = int(min(20, max(2, Xtr.shape[0] - 1), Xtr.shape[1]))
-            pls = PLSRegression(n_components=ncomp, scale=False).fit(Xtr, ytr)
-            Xtr = pls.transform(Xtr).astype(np.float32)
-            Xte = pls.transform(Xte).astype(np.float32)
+            # standardise BEFORE PLS: raw covariance entries differ by orders of magnitude
+            ncomp = int(min(pls_k, max(2, Xtr.shape[0] - 1), Xtr.shape[1]))
+            sc0 = StandardScaler().fit(Xtr)
+            Xs, Xs2 = sc0.transform(Xtr).astype(np.float32), sc0.transform(Xte).astype(np.float32)
+            pls = PLSRegression(n_components=ncomp, scale=False).fit(Xs, ytr)
+            Xtr = pls.transform(Xs).astype(np.float32)
+            Xte = pls.transform(Xs2).astype(np.float32)
         sc = StandardScaler().fit(Xtr)
         Xtr, Xte = sc.transform(Xtr).astype(np.float32), sc.transform(Xte).astype(np.float32)
         if not cls:
@@ -159,6 +162,7 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--out", default="bench_results.csv")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--pls-k", type=int, default=20)
     args = ap.parse_args()
 
     global DF
@@ -166,7 +170,7 @@ def main():
     grp = pd.read_csv(FEAT / "ani_groups.tsv", sep="\t")
     DF = idx.merge(grp[["Geneid", "ani_group"]], on="Geneid", how="left")
 
-    cfgs = [(l, s, t, f, m, args.seed)
+    cfgs = [(l, s, t, f, m, args.seed, args.pls_k)
             for l in args.layers.split(",") for s in args.species.split(",")
             for t in args.tasks.split(",") for f in args.features.split(",")
             for m in args.learners.split(",")]
